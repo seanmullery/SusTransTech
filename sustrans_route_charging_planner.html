@@ -164,7 +164,7 @@ input[type=number]{width:6.5em}
 </div>
 
 <details class="noprint"><summary>Settings: route service key</summary>
-  <p class="hint">Routes and place search use the free <b>openrouteservice</b> service, which needs a key. Get one free at openrouteservice.org (sign up, then "API keys"), paste it here, and it will be remembered on this device. Maps © OpenStreetMap contributors.</p>
+  <p class="hint">Routes and place search use the free <b>openrouteservice</b> service, which needs a key. Get one free at openrouteservice.org or heigit.org (sign up, then "API keys"), paste it here, and it will be remembered on this device. Maps © OpenStreetMap contributors.</p>
   <div class="ins"><label>openrouteservice key <input type="password" id="key" style="width:340px"></label><button id="bSaveKey">Save</button><span class="hint" id="keymsg"></span></div>
   <p class="hint">Map pictures: if the page is opened from a downloaded file rather than a website, the map pictures need a free CARTO basemap key (request it at carto.com/basemaps/apikey; it is emailed straight back and needs no account).</p>
   <div class="ins"><label>CARTO basemap key <input type="password" id="ckey" style="width:340px"></label><button id="bSaveCKey">Save</button><span class="hint" id="ckeymsg"></span></div>
@@ -261,7 +261,7 @@ function find(){
   var q=$('q').value.trim(); if(!q) return;
   if(!key()){ $('findmsg').textContent='Place search needs a route service key (see Settings at the bottom), or just click the map.'; return; }
   $('findmsg').textContent='Searching…';
-  fetch('https://api.openrouteservice.org/geocode/search?api_key='+encodeURIComponent(key())+'&text='+encodeURIComponent(q)+'&focus.point.lat=53.5&focus.point.lon=-8&size=5')
+  fetch('https://api.heigit.org/pelias/v1/search?api_key='+encodeURIComponent(key())+'&text='+encodeURIComponent(q)+'&focus.point.lat=53.5&focus.point.lon=-8&size=5')
    .then(function(r){ if(!r.ok) throw new Error('The search service answered '+r.status); return r.json(); })
    .then(function(j){ var h=$('hits'); h.innerHTML=''; $('findmsg').textContent=(j.features&&j.features.length)?'Pick one:':'Nothing found.';
      (j.features||[]).forEach(function(f){ var b=document.createElement('button'); b.textContent=f.properties.label; b.addEventListener('click',function(){ var c=f.geometry.coordinates; addPt(c[1],c[0],f.properties.label); if(map) map.setView([c[1],c[0]],10); h.innerHTML=''; $('findmsg').textContent=''; }); h.appendChild(b); }); })
@@ -284,7 +284,8 @@ $('bRoute').addEventListener('click',function(){
   }).catch(function(e){ say('Couldn’t get a route: '+esc(e.message)+'. Check the key, or enter the distance yourself.',true); });
 });
 function orsRoute(body){
-  return fetch('https://api.openrouteservice.org/v2/directions/driving-hgv/geojson',{method:'POST',headers:{'Authorization':key(),'Content-Type':'application/json','Accept':'application/geo+json, application/json'},body:JSON.stringify(body)})
+  // api.openrouteservice.org was switched off in November 2026; the service now lives at api.heigit.org
+  return fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson',{method:'POST',headers:{'Authorization':key(),'Content-Type':'application/json'},body:JSON.stringify(body)})
    .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error((j.error&&(j.error.message||j.error))||('status '+r.status)); return j; }); })
    .then(function(j){ var f=j.features[0], c=f.geometry.coordinates, s=f.properties.summary||{};
      ROUTE={km:(s.distance||0)/1000, hours:(s.duration||0)/3600, coords:c.map(function(q){return [q[1],q[0],q[2]||0];}), climb:f.properties.ascent||0, descent:f.properties.descent||0, manual:false};
