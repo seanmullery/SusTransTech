@@ -157,6 +157,10 @@ input[type=number]{width:6.5em}
     <label>Fast-charging tariff €/kWh <input type="number" id="pF" step="0.01" value="0.60"></label>
     <label>Diesel €/L <input type="number" id="pD" step="0.05" value="1.60"></label>
   </div>
+  <div class="ins">
+    <label>Charged at the depot before setting off on <select id="tDep"><option value="N">the night tariff</option><option value="S">the standard tariff</option></select></label>
+    <label>Charging stops on the way paid at <select id="tMid"><option value="F">the fast-charging tariff</option><option value="S">the standard tariff</option></select></label>
+  </div>
 </div>
 
 <div class="panel" id="results"><h2>3. Results</h2><div id="out"><p class="hint">Plan a route (or enter the distance yourself) to see the results.</p></div>
@@ -379,10 +383,22 @@ function results(){
   // costs
   var pN=+$('pN').value, pS=+$('pS').value, pF=+$('pF').value, pD=+$('pD').value;
   var dl=function(E){ var gw=+$('gw').value; return ROUTE.km*(0.45+0.02*gw)/3.8; };
-  h+='<h2>Cost of the electricity for the route</h2><table class="t"><tr><th>Tariff</th><th>Mild day</th><th>Cold day</th></tr>';
+  h+='<h2>Cost of the route\u2019s electricity at each tariff</h2><table class="t"><tr><th>Tariff</th><th>Mild day</th><th>Cold day</th></tr>';
   [['Night tariff',pN],['Standard tariff',pS],['Fast-charging tariff',pF]].forEach(function(t){ h+='<tr><td>'+t[0]+' (€'+t[1].toFixed(2)+'/kWh)</td><td>€'+fmt(w/0.9*t[1],2)+'</td><td>€'+fmt(c/0.9*t[1],2)+'</td></tr>'; });
   var L=dl(), dcost=L*pD;
   h+='<tr><td>Diesel lorry, same route (about '+fmt(L,0)+' L at €'+pD.toFixed(2)+')</td><td colspan="2" style="text-align:center">€'+fmt(dcost,2)+' · '+fmt(L*2.68,0)+' kg CO₂ from the exhaust</td></tr></table>';
+  // the real trip: leave the depot full (paid at the depot tariff), top up on the way only what is still needed (paid at the on-route tariff)
+  var pr={N:pN,S:pS,F:pF}, nm={N:'night',S:'standard',F:'fast-charging'}, pDep=pr[$('tDep').value], pMid=pr[$('tMid').value];
+  function split(E){ var dep=Math.min(E,usable), mid=Math.max(0,E-usable); return {dep:dep,mid:mid,cost:dep/0.9*pDep+mid/0.9*pMid}; }
+  var sw=split(w), sc=split(c);
+  function diff(x){ var d=dcost-x; return d>=0?'<b>€'+fmt(d,2)+' cheaper</b> than diesel':'<b>€'+fmt(-d,2)+' dearer</b> than diesel'; }
+  h+='<h2>This trip, charged the way it really would be</h2><p class="hint">The lorry leaves the depot full, charged on the '+nm[$('tDep').value]+' tariff. Anything more the route needs is topped up at charging stops on the way, paid at the '+nm[$('tMid').value]+' tariff (€'+pMid.toFixed(2)+'/kWh).</p>';
+  h+='<table class="t"><tr><th></th><th>Mild day</th><th>Cold day</th></tr>'+
+    '<tr><td>Energy from the depot (€'+pDep.toFixed(2)+'/kWh)</td><td>'+fmt(sw.dep,0)+' kWh · €'+fmt(sw.dep/0.9*pDep,2)+'</td><td>'+fmt(sc.dep,0)+' kWh · €'+fmt(sc.dep/0.9*pDep,2)+'</td></tr>'+
+    '<tr><td>Energy from charging stops (€'+pMid.toFixed(2)+'/kWh)</td><td>'+fmt(sw.mid,0)+' kWh · €'+fmt(sw.mid/0.9*pMid,2)+'</td><td>'+fmt(sc.mid,0)+' kWh · €'+fmt(sc.mid/0.9*pMid,2)+'</td></tr>'+
+    '<tr><td><b>Electricity for the trip</b></td><td><b>€'+fmt(sw.cost,2)+'</b></td><td><b>€'+fmt(sc.cost,2)+'</b></td></tr>'+
+    '<tr><td>Diesel lorry, same route</td><td colspan="2" style="text-align:center">€'+fmt(dcost,2)+'</td></tr>'+
+    '<tr><td>Electric compared with diesel</td><td>'+diff(sw.cost)+'</td><td>'+diff(sc.cost)+'</td></tr></table>';
   $('out').innerHTML=h;
   $('rtitle').textContent='Route map: '+(PTS.length?esc(PTS[0].name)+' → '+esc(PTS[PTS.length-1].name)+($('ret').checked?' and back':''):'entered by hand');
 }
@@ -421,6 +437,7 @@ function stop(){ playing=false; $('bPlay').textContent='Drive it ▶'; }
 $('bPlay').addEventListener('click',function(){ if(!PROF) return; if(playing){stop();return;} if(U>=0.999) U=0; playing=true; $('bPlay').textContent='Pause ❚❚'; lastTs=performance.now(); requestAnimationFrame(tick); });
 $('trange').addEventListener('input',function(){ stop(); placeTruck((+this.value)/1000); });
 ['gw','bat','res','tw','tc'].forEach(function(id){ $(id).addEventListener('input',compute); });
+['tDep','tMid'].forEach(function(id){ $(id).addEventListener('change',function(){ if(RES) results(); }); });
 ['equip','mid','ret'].forEach(function(id){ $(id).addEventListener('change',compute); });
 ['pN','pS','pF','pD'].forEach(function(id){ $(id).addEventListener('input',function(){ if(RES) results(); }); });
 labels(); safariSliders();
