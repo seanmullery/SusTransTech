@@ -138,7 +138,7 @@ input[type=number]{width:6.5em}
     <label>Along the route <input type="range" id="trange" min="0" max="1000" value="0"></label><span id="tlab" class="hint"></span>
   </div>
   <div class="svgwrap"><svg id="prof" viewBox="0 0 1100 230"></svg></div>
-  <div class="hint">Grey: height above sea level along the route. Line: battery left on a <b>mild day</b> (solid) and a <b>cold day</b> (dashed). Charging stops are marked ⚡, on this chart and on the map: a solid ring for a mild day, a dashed ring for a cold day, a double ring where both days need a stop. Tap one on the map for details.</div>
+  <div class="hint">Grey: height above sea level along the route. Line: battery left on a <b>mild day</b> (solid) and a <b>cold day</b> (dashed). Charging stops are marked ⚡, on this chart and on the map: a solid ring for a mild day, a dashed ring for a cold day, a double ring where both days need a stop. On the map, the red stretch around each ⚡ is where the battery is within 5% of that level (solid red: mild day, dashed red: cold day): the place to look for a charger. Tap a ⚡ for details.</div>
 </div>
 
 <div class="panel noprint">
@@ -386,16 +386,28 @@ function drawStops(){
   if (!chgLayer) chgLayer=L.layerGroup().addTo(map); chgLayer.clearLayers();
   if (!ROUTE || !ROUTE.coords || !RES) return;
   var cap=+$('bat').value, Tw=+$('tw').value, Tc=+$('tc').value, list=[];
+  // the stretch of road where the battery is within 5% of the level at the stop (before it, and after it if the lorry drove on without charging)
+  function band(st,key){ var i=st.i, E0=PROF[i][key], lim=0.05*cap, a=i, b=i;
+    while(a>1 && E0-PROF[a-1][key]<=lim) a--; while(b<PROF.length-1 && PROF[b+1][key]-E0<=lim) b++; return {a:a,b:b}; }
+  function drawBand(bd,dash){ var lls=[]; for(var j=bd.a;j<=bd.b;j++) if(PROF[j].ll) lls.push(PROF[j].ll); if(lls.length<2) return;
+    L.polyline(lls,{color:'#ffffff',weight:14,opacity:0.9,lineCap:'butt',interactive:false}).addTo(chgLayer);
+    L.polyline(lls,{color:'#C8102E',weight:9,opacity:0.95,lineCap:'butt',dashArray:dash?'12 9':null,interactive:false}).addTo(chgLayer); }
   RES.runW.stops.forEach(function(st,n){ list.push({st:st,w:n+1,c:0}); });
   RES.runC.stops.forEach(function(st,n){
     var same=null; list.forEach(function(q){ if(!same && q.w && !q.c && Math.abs(q.st.km-st.km)<5) same=q; });
     if (same){ same.c=n+1; same.st2=st; } else list.push({st:st,w:0,c:n+1}); });
   list.forEach(function(q){
-    var p=PROF[q.st.i]; if(!p || !p.ll) return;
     var kind=q.w&&q.c?'b':(q.w?'w':'c');
+    var bw=q.w?band(q.st,'Ew'):null, bc=q.c?band(q.st2||q.st,'Ec'):null;
+    if (bc) drawBand(bc,true); if (bw) drawBand(bw,false);
+    // the icon sits in the middle of the red stretch
+    var A=Math.min(bw?bw.a:1e9,bc?bc.a:1e9), B=Math.max(bw?bw.b:-1,bc?bc.b:-1), kmMid=(PROF[A].km+PROF[B].km)/2, im=A;
+    while(im<B && PROF[im].km<kmMid) im++;
+    var p=PROF[im]; if(!p || !p.ll) p=PROF[q.st.i]; if(!p || !p.ll) return;
+    function span(bd){ return fmt(PROF[bd.a].km,0)+'–'+fmt(PROF[bd.b].km,0)+' km'; }
     var lab=kind==='b'?'Charging stop (mild and cold day)':(kind==='w'?'Charging stop, mild day ('+Tw+' °C)':'Charging stop, cold day ('+Tc+' °C)');
     function line(st,day){ return day+': at about '+fmt(st.km,0)+' km, battery down to '+fmt(100*st.soc/cap,0)+'%. Add '+fmt(st.add,0)+' kWh, about '+hm(st.min)+'.'; }
-    var html='<b>'+lab+'</b><br>'+(q.w?line(q.st,'Mild day')+'<br>':'')+(q.c?line(q.st2||q.st,'Cold day')+'<br>':'')+'<span style="color:#555">This is where the battery reaches the reserve. Plan to charge at a suitable charger at or before this point.</span>';
+    var html='<b>'+lab+'</b><br>'+(q.w?line(q.st,'Mild day')+'<br>':'')+(q.c?line(q.st2||q.st,'Cold day')+'<br>':'')+'<span style="color:#555">Red stretch'+(bw&&bc?'es':'')+' ('+(bw?'mild day '+span(bw):'')+(bw&&bc?', ':'')+(bc?'cold day '+span(bc):'')+'): the battery is within 5% of the level where it reaches the reserve. Plan to charge at a suitable charger along '+(bw&&bc?'them':'it')+'.</span>';
     L.marker(p.ll,{icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="chg '+kind+'" style="width:34px;height:34px" title="'+lab+'">⚡</div>'}),zIndexOffset:900,keyboard:true,title:lab}).bindPopup(html).addTo(chgLayer);
   });
 }
