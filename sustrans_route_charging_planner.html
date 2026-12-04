@@ -97,7 +97,7 @@ input[type=number]{width:6.5em}
 <div class="panel try noprint"><h2>Using this for the group case study</h2><ul>
 <li>Click the map to place the <b>start</b>, then any stops, then the <b>end</b> (or search for places). Tick <b>return to the start</b> if the lorry comes back.</li>
 <li>Press <b>Get lorry route</b>. The route follows roads a heavy goods vehicle can use, and includes the hills.</li>
-<li>Set the lorry's weight, battery and any body equipment (fridge unit, bin lift and compactor). Read off the best case (mild day) and worst case (cold day).</li>
+<li>Set the lorry's weight, battery and any body equipment (fridge unit, bin lift and compactor). If the lorry comes back, set its weight for the way back too: it may go out loaded and come back empty, go out empty and come back loaded, or carry a different load each way. Read off the best case (mild day) and worst case (cold day).</li>
 <li>Use the tables for your poster: energy, charging time on each charger, and cost at each tariff. <b>Print / save as PDF</b> gives you a clean copy of the map and results.</li>
 </ul></div>
 
@@ -121,7 +121,7 @@ input[type=number]{width:6.5em}
       <label>Driving time <input type="number" id="mh" min="0.1" step="0.1" placeholder="hours"> h</label>
       <button id="bManual">Use these figures</button>
     </div>
-    <p class="hint">Measure the route with Google Maps or any route planner, and note the driving time. Climbing: how many metres the route goes up in total (leave 0 if you don't know).</p>
+    <p class="hint">Measure the route with Google Maps or any route planner, and note the driving time. If <b>Return to the start</b> is ticked, enter the whole distance there and back. Climbing: how many metres the route goes up in total (leave 0 if you don't know).</p>
   </details>
   <div id="msg"></div>
 </div>
@@ -140,10 +140,14 @@ input[type=number]{width:6.5em}
 <div class="panel noprint">
   <h2>2. The lorry and the day</h2>
   <div class="ins">
-    <label>Gross weight (lorry + load) <input type="range" id="gw" min="10" max="44" step="1" value="26"> <b id="gwv"></b></label>
+    <label><span id="gwlab">Gross weight (lorry + load)</span> <input type="range" id="gw" min="10" max="44" step="1" value="26"> <b id="gwv"></b></label>
+    <label id="gwbwrap" style="display:none">Gross weight on the way back <input type="range" id="gwb" min="10" max="44" step="1" value="26"> <b id="gwbv"></b></label>
     <label>Usable battery <input type="range" id="bat" min="150" max="700" step="10" value="450"> <b id="batv"></b></label>
     <label>Keep in reserve <input type="range" id="res" min="5" max="25" step="5" value="10"> <b id="resv"></b></label>
   </div>
+  <div class="ins">
+  </div>
+  <p class="hint" id="gwhint" style="display:none">An empty lorry weighs roughly 12–15 t (rigid) or 14–17 t (articulated: tractor and trailer). Add the load to get the gross weight.</p>
   <div class="ins">
     <label>Body equipment <select id="equip"><option value="0">None</option><option value="4">Fridge unit (about 4 kW)</option><option value="8">Bin lift and compactor (about 8 kW while working)</option></select></label>
     <label>Mild day <input type="range" id="tw" min="5" max="25" step="1" value="15"> <b id="twv"></b></label>
@@ -299,7 +303,7 @@ $('bRoute').addEventListener('click',function(){
   if (PTS.length<2){ say('Place at least a start and an end on the map.',true); return; }
   if (!key()){ say('Getting a route needs a free openrouteservice key (open <b>Settings</b> at the bottom of the page). Or enter the distance yourself.',true); return; }
   var coords=PTS.map(function(p){return [p.lng,p.lat];}); if($('ret').checked) coords.push(coords[0]);
-  var gw=+$('gw').value;
+  var gw=Math.max(+$('gw').value, $('ret').checked?+$('gwb').value:0);
   var body={coordinates:coords, elevation:true, instructions:false, options:{vehicle_type:'hgv', profile_params:{restrictions:{weight:gw, height:4.0, length:16.5, width:2.55}}}};
   say('Asking for a lorry route…');
   orsRoute(body).catch(function(e){
@@ -313,12 +317,16 @@ function orsRoute(body){
   return fetch('https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson',{method:'POST',headers:{'Authorization':key(),'Content-Type':'application/json'},body:JSON.stringify(body)})
    .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error((j.error&&(j.error.message||j.error))||('status '+r.status)); return j; }); })
    .then(function(j){ var f=j.features[0], c=f.geometry.coordinates, s=f.properties.summary||{};
-     ROUTE={km:(s.distance||0)/1000, hours:(s.duration||0)/3600, coords:c.map(function(q){return [q[1],q[0],q[2]||0];}), climb:f.properties.ascent||0, descent:f.properties.descent||0, manual:false};
+     ROUTE={km:(s.distance||0)/1000, hours:(s.duration||0)/3600, coords:c.map(function(q){return [q[1],q[0],q[2]||0];}), climb:f.properties.ascent||0, descent:f.properties.descent||0, manual:false, ret:false};
+     // with "return to the start", the way back is the last leg: it begins at the last point placed
+     var wp=f.properties.way_points, segs=f.properties.segments||[];
+     if (body.coordinates.length===PTS.length+1 && wp && wp.length>=3){ ROUTE.ret=true; ROUTE.split=wp[wp.length-2];
+       ROUTE.kmBack=segs.length ? (segs[segs.length-1].distance||0)/1000 : 0; }
      say(''); showRoute(); compute(); });
 }
 $('bManual').addEventListener('click',function(){
   var km=+$('mkm').value, h=+$('mh').value||km/60, cl=+$('mclimb').value||0; if(!(km>0)){ say('Enter the route distance in km.',true); return; }
-  ROUTE={km:km,hours:h,coords:null,climb:cl,descent:cl,manual:true}; say(''); showRoute(); compute();
+  ROUTE={km:km,hours:h,coords:null,climb:cl,descent:cl,manual:true,ret:$('ret').checked}; if(ROUTE.ret) ROUTE.kmBack=km/2; say(''); showRoute(); compute();
 });
 function showRoute(){
   if (!map) return;
@@ -328,22 +336,25 @@ function showRoute(){
 
 /* ---------- energy model ---------- */
 function hav(a,b){ var R=6371000, t=Math.PI/180, dl=(b[0]-a[0])*t, dg=(b[1]-a[1])*t; var h=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dg/2)*Math.sin(dg/2); return 2*R*Math.asin(Math.sqrt(h)); }
-function perKm(T){ var gw=+$('gw').value; return (0.45+0.02*gw)/0.88*(1+0.012*Math.max(0,20-T)); }
-function potKWh(dh){ var m=+$('gw').value*1000; var e=m*9.81*Math.abs(dh)/3.6e6; return dh>0 ? e/0.88 : -e*0.55; }
+function gwOut(){ return +$('gw').value; } function gwBack(){ return ROUTE&&ROUTE.ret ? +$('gwb').value : +$('gw').value; }
+function perKm(T,gw){ return (0.45+0.02*gw)/0.88*(1+0.012*Math.max(0,20-T)); }
+function potKWh(dh,gw){ var m=gw*1000; var e=m*9.81*Math.abs(dh)/3.6e6; return dh>0 ? e/0.88 : -e*0.55; }
 /* Build a profile: [{km, h, Ew, Ec}] cumulative energy for warm and cold days */
-var PROF=null;
+var PROF=null, turnKm=null;
 function profile(){
   var Tw=+$('tw').value, Tc=+$('tc').value, kw=+$('equip').value, speed=ROUTE.km/Math.max(ROUTE.hours,0.01);
-  var out=[{km:0,h:ROUTE.coords?ROUTE.coords[0][2]:0,Ew:0,Ec:0}], km=0, Ew=0, Ec=0;
+  var out=[{km:0,h:ROUTE.coords?ROUTE.coords[0][2]:0,Ew:0,Ec:0}], km=0, Ew=0, Ec=0; turnKm=null;
   if (ROUTE.coords){
     // thin the points to about one every 200 m
     var c=ROUTE.coords, prev=c[0], acc=0;
     var totalGeo=0; for(var i=1;i<c.length;i++) totalGeo+=hav(c[i-1],c[i]); var scale=ROUTE.km*1000/Math.max(totalGeo,1);
     for(i=1;i<c.length;i++){ var d=hav(c[i-1],c[i])*scale; acc+=d; if(acc<200 && i<c.length-1) continue;
-      var dk=acc/1000, dh=c[i][2]-prev[2], eq=kw*dk/speed;
-      Ew+=dk*perKm(Tw)+potKWh(dh)+eq; Ec+=dk*perKm(Tc)+potKWh(dh)+eq; km+=dk; out.push({km:km,h:c[i][2],Ew:Ew,Ec:Ec,ll:[c[i][0],c[i][1]]}); prev=c[i]; acc=0; }
+      var dk=acc/1000, dh=c[i][2]-prev[2], eq=kw*dk/speed, gw=(ROUTE.ret && i>ROUTE.split) ? gwBack() : gwOut();
+      if (ROUTE.ret && i>=ROUTE.split && turnKm===null){ turnKm=km+dk; }
+      Ew+=dk*perKm(Tw,gw)+potKWh(dh,gw)+eq; Ec+=dk*perKm(Tc,gw)+potKWh(dh,gw)+eq; km+=dk; out.push({km:km,h:c[i][2],Ew:Ew,Ec:Ec,ll:[c[i][0],c[i][1]]}); prev=c[i]; acc=0; }
   } else {
-    var n=50; for(var k=1;k<=n;k++){ var dk2=ROUTE.km/n, dh2=(k<=n/2?1:-1)*ROUTE.climb/(n/2), eq2=kw*dk2/speed; Ew+=dk2*perKm(Tw)+potKWh(dh2)+eq2; Ec+=dk2*perKm(Tc)+potKWh(dh2)+eq2; km+=dk2; out.push({km:km,h:0,Ew:Ew,Ec:Ec}); }
+    var n=50; if (ROUTE.ret) turnKm=ROUTE.km/2;
+    for(var k=1;k<=n;k++){ var dk2=ROUTE.km/n, dh2=(k<=n/2?1:-1)*ROUTE.climb/(n/2), eq2=kw*dk2/speed, gw2=(ROUTE.ret && k>n/2) ? gwBack() : gwOut(); Ew+=dk2*perKm(Tw,gw2)+potKWh(dh2,gw2)+eq2; Ec+=dk2*perKm(Tc,gw2)+potKWh(dh2,gw2)+eq2; km+=dk2; out.push({km:km,h:0,Ew:Ew,Ec:Ec}); }
   }
   return out;
 }
@@ -365,7 +376,8 @@ function compute(){
   RES={tot:tot,runW:runW,runC:runC};
   drawProfile(); results(); placeTruck(0);
 }
-function labels(){ $('gwv').textContent=$('gw').value+' t'; $('batv').textContent=$('bat').value+' kWh'; $('resv').textContent=$('res').value+'%'; $('twv').textContent=$('tw').value+' °C'; $('tcv').textContent=$('tc').value+' °C'; }
+function labels(){ var r=$('ret').checked; $('gwbwrap').style.display=r?'':'none'; $('gwhint').style.display=r?'':'none'; $('gwlab').textContent=r?'Gross weight going out':'Gross weight (lorry + load)'; $('gwbv').textContent=$('gwb').value+' t';
+  $('gwv').textContent=$('gw').value+' t'; $('batv').textContent=$('bat').value+' kWh'; $('resv').textContent=$('res').value+'%'; $('twv').textContent=$('tw').value+' °C'; $('tcv').textContent=$('tc').value+' °C'; }
 
 /* ---------- profile chart ---------- */
 var X0=60, X1=1080, Y0=200, Y1=14;
@@ -380,6 +392,8 @@ function drawProfile(){
   [['runW',''],['runC','8 6']].forEach(function(q){ var r=RES[q[0]], p='M'+x(0)+','+yb(cap); r.pts.forEach(function(pt){ p+=' L'+x(pt.km).toFixed(1)+','+yb(pt.E).toFixed(1); }); s.appendChild(el('path',{d:p,fill:'none',stroke:cv('--c2'),'stroke-width':2.5,'stroke-dasharray':q[1]}));
     r.stops.forEach(function(st){ s.appendChild(el('text',{x:x(st.km),y:Y1+12,'text-anchor':'middle','font-size':14},'⚡')); }); });
   var tk=Math.max(10,Math.round(km/8/10)*10); for(var k=0;k<=km;k+=tk) s.appendChild(el('text',{x:x(k),y:Y0+16,'text-anchor':'middle','font-size':11,fill:cv('--muted')},fmt(k)+' km'));
+  if (turnKm!==null){ var xt=x(turnKm), lr=xt>(X0+X1)/2; s.appendChild(el('line',{x1:xt,x2:xt,y1:Y1,y2:Y0,stroke:cv('--ink'),'stroke-dasharray':'2 4'}));
+    s.appendChild(el('text',{x:lr?xt-6:xt+6,y:Y1+30,'text-anchor':lr?'end':'start','font-size':12,fill:cv('--ink')},'Turns back: '+gwOut()+' t out, '+gwBack()+' t back')); }
   s.appendChild(el('line',{id:'cur',x1:X0,x2:X0,y1:Y1,y2:Y0,stroke:cv('--bad'),'stroke-width':2}));
 }
 
@@ -390,9 +404,10 @@ function results(){
   var w=RES.tot.w, c=RES.tot.c, usable=cap*(1-resv/100);
   function verdict(E,run,lab){ return E<=usable ? '<b>✓ '+lab+':</b> no charging needed. Uses '+fmt(100*E/cap,0)+'% of the battery.' : '<b>✕ '+lab+':</b> needs '+run.stops.length+' charging stop'+(run.stops.length>1?'s':'')+' on the way (about '+hm(run.mins)+' at '+$('mid').value+' kW).'; }
   var h='<div class="cards">'+
-    '<div><b>'+fmt(ROUTE.km,0)+' km</b><span>route length'+($('ret').checked?' (there and back)':'')+'</span></div>'+
+    '<div><b>'+fmt(ROUTE.km,0)+' km</b><span>route length'+(ROUTE.ret?' (there and back)':'')+'</span></div>'+
     '<div><b>'+hm(ROUTE.hours*60)+'</b><span>driving time</span></div>'+
     '<div><b>'+fmt(ROUTE.climb,0)+' m</b><span>total climbing</span></div>'+
+    (ROUTE.ret ? '<div><b>'+gwOut()+' t → '+gwBack()+' t</b><span>gross weight out and back</span></div>' : '<div><b>'+gwOut()+' t</b><span>gross weight</span></div>')+
     '<div><b>'+fmt(w,0)+' kWh</b><span>energy on a mild day ('+Tw+' °C)</span></div>'+
     '<div><b>'+fmt(c,0)+' kWh</b><span>energy on a cold day ('+Tc+' °C)</span></div></div>';
   h+='<p class="verdict">'+verdict(w,RES.runW,'Best case, '+Tw+' °C')+'<br>'+verdict(c,RES.runC,'Worst case, '+Tc+' °C')+'</p>';
@@ -403,7 +418,7 @@ function results(){
   h+='</table><p class="hint">Energy drawn from the charger is about 10% more than goes into the battery. Real fast chargers slow down as the battery fills, so the fast times are the best possible.</p>';
   // costs
   var pN=+$('pN').value, pS=+$('pS').value, pF=+$('pF').value, pD=+$('pD').value;
-  var dl=function(E){ var gw=+$('gw').value; return ROUTE.km*(0.45+0.02*gw)/3.8; };
+  var dl=function(){ var kb=ROUTE.ret?(ROUTE.kmBack||0):0; return ((ROUTE.km-kb)*(0.45+0.02*gwOut())+kb*(0.45+0.02*gwBack()))/3.8; };
   h+='<h2>Cost of the route\u2019s electricity at each tariff</h2><table class="t"><tr><th>Tariff</th><th>Mild day</th><th>Cold day</th></tr>';
   [['Night tariff',pN],['Standard tariff',pS],['Fast-charging tariff',pF]].forEach(function(t){ h+='<tr><td>'+t[0]+' (€'+t[1].toFixed(2)+'/kWh)</td><td>€'+fmt(w/0.9*t[1],2)+'</td><td>€'+fmt(c/0.9*t[1],2)+'</td></tr>'; });
   var L=dl(), dcost=L*pD;
@@ -421,7 +436,7 @@ function results(){
     '<tr><td>Diesel lorry, same route</td><td colspan="2" style="text-align:center">€'+fmt(dcost,2)+'</td></tr>'+
     '<tr><td>Electric compared with diesel</td><td>'+diff(sw.cost)+'</td><td>'+diff(sc.cost)+'</td></tr></table>';
   $('out').innerHTML=h;
-  $('rtitle').textContent='Route map: '+(PTS.length?esc(PTS[0].name)+' → '+esc(PTS[PTS.length-1].name)+($('ret').checked?' and back':''):'entered by hand');
+  $('rtitle').textContent='Route map: '+(PTS.length?esc(PTS[0].name)+' → '+esc(PTS[PTS.length-1].name)+(ROUTE&&ROUTE.ret?' and back':''):'entered by hand');
 }
 $('bPrint').addEventListener('click',function(){ window.print(); });
 $('bCopy').addEventListener('click',function(){ var t=$('rtitle').textContent+'\n'+$('out').innerText;
@@ -457,9 +472,10 @@ function tick(ts){ if(!playing) return; var dt=Math.min(0.05,(ts-lastTs)/1000); 
 function stop(){ playing=false; $('bPlay').textContent='Drive it ▶'; }
 $('bPlay').addEventListener('click',function(){ if(!PROF) return; if(playing){stop();return;} if(U>=0.999) U=0; playing=true; $('bPlay').textContent='Pause ❚❚'; lastTs=performance.now(); requestAnimationFrame(tick); });
 $('trange').addEventListener('input',function(){ stop(); placeTruck((+this.value)/1000); });
-['gw','bat','res','tw','tc'].forEach(function(id){ $(id).addEventListener('input',compute); });
+['gw','gwb','bat','res','tw','tc'].forEach(function(id){ $(id).addEventListener('input',compute); });
 ['tDep','tMid'].forEach(function(id){ $(id).addEventListener('change',function(){ if(RES) results(); }); });
-['equip','mid','ret'].forEach(function(id){ $(id).addEventListener('change',compute); });
+['equip','mid'].forEach(function(id){ $(id).addEventListener('change',compute); });
+$('ret').addEventListener('change',function(){ labels(); if (ROUTE && !!ROUTE.ret!==$('ret').checked) say(ROUTE.manual ? 'Press <b>Use these figures</b> again to '+($('ret').checked?'count the way back':'drop the way back')+'.' : 'Press <b>Get lorry route</b> again to '+($('ret').checked?'add the way back':'drop the way back')+'.'); });
 ['pN','pS','pF','pD'].forEach(function(id){ $(id).addEventListener('input',function(){ if(RES) results(); }); });
 labels(); safariSliders();
 window._rt={setRoute:function(r){ ROUTE=r; showRoute(); compute(); }};
