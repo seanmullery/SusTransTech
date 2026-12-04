@@ -173,6 +173,27 @@ function fitCanvas(c, cssW, cssH){
   c.style.width='100%'; c.style.maxWidth=cssW+'px'; c.style.height='auto';
   var g=c.getContext('2d'); g.setTransform(r,0,0,r,0,0); return g;
 }
+/* Deep links from the lecture slides: page.html#tab-abs/aeb-sc-queue clicks the buttons with those ids;
+   page.html#s=smart/w=storm clicks the button with data-s="smart", then data-w="storm". */
+function _deepLink(){
+  var h=''; try{ h=decodeURIComponent((location.hash||'').slice(1)); }catch(e){}
+  if(!h) return;
+  h.split('/').forEach(function(p){
+    var e=null, kv=p.split('=');
+    if(kv.length===2){
+      e=document.querySelector('[data-'+kv[0].replace(/[^a-z0-9-]/gi,'')+'="'+kv[1].replace(/["\\]/g,'')+'"]');
+      var f=e?null:document.getElementById(kv[0]);
+      if(f && (f.tagName==='SELECT'||f.tagName==='INPUT')){
+        if(f.type==='checkbox') f.checked=(kv[1]==='1'||kv[1]==='on'); else f.value=kv[1];
+        f.dispatchEvent(new Event('input',{bubbles:true})); f.dispatchEvent(new Event('change',{bubbles:true})); return;
+      }
+    }
+    else if(p) e=document.getElementById(p);
+    if(e && e.click) e.click();
+  });
+}
+window.addEventListener('load', function(){ setTimeout(_deepLink, 80); });
+window.addEventListener('hashchange', _deepLink);
 
 /* ---- Low-speed turning model (kinematic, no tyre slip) ----
    The driver steers the front axle along a line; the rear axle (and trailer axle)

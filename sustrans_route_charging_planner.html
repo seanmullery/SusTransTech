@@ -58,7 +58,7 @@ table.t td:first-child,table.t th:first-child{text-align:left}
 
 
 
-#map{height:460px;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+#map{width:100%;aspect-ratio:2/1;height:auto;min-height:300px;border-radius:10px;border:1px solid var(--line);margin-top:8px}
 .ins{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:6px 0}
 .ins label{white-space:nowrap}
 input[type=text],input[type=number],input[type=password]{font:inherit;padding:5px 7px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
@@ -79,7 +79,7 @@ input[type=number]{width:6.5em}
 .cards span{font-size:.85rem;color:var(--muted)}
 .leaflet-container{font:inherit}
 .numicon{background:var(--teal);color:#fff;border-radius:50%;text-align:center;font-weight:700;line-height:24px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
-@media print{ header .sub, .noprint, .try, details, footer{display:none !important} .panel{break-inside:avoid;border:none} #map{height:380px} }
+@media print{ header .sub, .noprint, .try, details, footer{display:none !important} .panel{break-inside:avoid;border:none} #map{aspect-ratio:auto;height:380px} }
 </style>
 </head>
 <body>
@@ -208,6 +208,27 @@ function fitCanvas(c, cssW, cssH){
   c.style.width='100%'; c.style.maxWidth=cssW+'px'; c.style.height='auto';
   var g=c.getContext('2d'); g.setTransform(r,0,0,r,0,0); return g;
 }
+/* Deep links from the lecture slides: page.html#tab-abs/aeb-sc-queue clicks the buttons with those ids;
+   page.html#s=smart/w=storm clicks the button with data-s="smart", then data-w="storm". */
+function _deepLink(){
+  var h=''; try{ h=decodeURIComponent((location.hash||'').slice(1)); }catch(e){}
+  if(!h) return;
+  h.split('/').forEach(function(p){
+    var e=null, kv=p.split('=');
+    if(kv.length===2){
+      e=document.querySelector('[data-'+kv[0].replace(/[^a-z0-9-]/gi,'')+'="'+kv[1].replace(/["\\]/g,'')+'"]');
+      var f=e?null:document.getElementById(kv[0]);
+      if(f && (f.tagName==='SELECT'||f.tagName==='INPUT')){
+        if(f.type==='checkbox') f.checked=(kv[1]==='1'||kv[1]==='on'); else f.value=kv[1];
+        f.dispatchEvent(new Event('input',{bubbles:true})); f.dispatchEvent(new Event('change',{bubbles:true})); return;
+      }
+    }
+    else if(p) e=document.getElementById(p);
+    if(e && e.click) e.click();
+  });
+}
+window.addEventListener('load', function(){ setTimeout(_deepLink, 80); });
+window.addEventListener('hashchange', _deepLink);
 
 /* Paste a key between the quotes to give every student the same key (it will be visible in the page). */
 var DEFAULT_KEY = '';
