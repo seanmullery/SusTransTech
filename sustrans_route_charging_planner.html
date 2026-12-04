@@ -78,6 +78,10 @@ input[type=number]{width:6.5em}
 .cards b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums}
 .cards span{font-size:.85rem;color:var(--muted)}
 .leaflet-container{font:inherit}
+.chg{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#fff;color:#14213d;font-size:17px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.chg.w{border:3px solid #001A79}
+.chg.c{border:3px dashed #001A79}
+.chg.b{border:6px double #001A79}
 .numicon{background:var(--teal);color:#fff;border-radius:50%;text-align:center;font-weight:700;line-height:24px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 @media print{ header .sub, .noprint, .try, details, footer{display:none !important} .panel{break-inside:avoid;border:none} #map{aspect-ratio:auto;height:380px} }
 </style>
@@ -134,7 +138,7 @@ input[type=number]{width:6.5em}
     <label>Along the route <input type="range" id="trange" min="0" max="1000" value="0"></label><span id="tlab" class="hint"></span>
   </div>
   <div class="svgwrap"><svg id="prof" viewBox="0 0 1100 230"></svg></div>
-  <div class="hint">Grey: height above sea level along the route. Line: battery left on a <b>mild day</b> (solid) and a <b>cold day</b> (dashed). Charging stops are marked ⚡.</div>
+  <div class="hint">Grey: height above sea level along the route. Line: battery left on a <b>mild day</b> (solid) and a <b>cold day</b> (dashed). Charging stops are marked ⚡, on this chart and on the map: a solid ring for a mild day, a dashed ring for a cold day, a double ring where both days need a stop. Tap one on the map for details.</div>
 </div>
 
 <div class="panel noprint">
@@ -249,7 +253,7 @@ $('bSaveKey').addEventListener('click',function(){ $('keymsg').textContent = lsS
 function say(t,err){ $('msg').innerHTML = t ? '<div class="msg'+(err?' err':'')+'">'+t+'</div>' : ''; }
 
 /* ---------- map ---------- */
-var map=null, markers=[], line=null, truck=null, PTS=[];
+var map=null, markers=[], line=null, truck=null, PTS=[], chgLayer=null;
 if (typeof L==='undefined'){ $('map').innerHTML='<div class="msg err" style="margin:10px">The map needs an internet connection. You can still enter the distance yourself below the route section.</div>'; }
 else {
   map=L.map('map').setView([53.6,-8.2],7);
@@ -282,7 +286,7 @@ function drawPts(){
   });
 }
 function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-$('bClear').addEventListener('click',function(){ PTS=[]; drawPts(); if(line&&map){ map.removeLayer(line); line=null; } });
+$('bClear').addEventListener('click',function(){ PTS=[]; drawPts(); if(line&&map){ map.removeLayer(line); line=null; } if(chgLayer) chgLayer.clearLayers(); });
 
 /* ---------- place search ---------- */
 $('bFind').addEventListener('click',find); $('q').addEventListener('keydown',function(e){ if(e.key==='Enter') find(); });
@@ -362,7 +366,7 @@ function profile(){
 function batteryRun(prof,key){
   var cap=+$('bat').value, resv=cap*(+$('res').value)/100, mid=+$('mid').value*0.9, E=cap, stops=[], pts=[], used=0, prevE=0, mins=0, bought=0;
   prof.forEach(function(p,i){ var de=p[key]-prevE; prevE=p[key];
-    if (E-de<resv && i>0){ var remain=prof[prof.length-1][key]-p[key]+de; var target=Math.min(cap*0.8, remain+resv*1.5); var add=Math.max(0,target-E); stops.push({km:p.km,add:add,min:add/mid*60}); mins+=add/mid*60; bought+=add; E+=add; }
+    if (E-de<resv && i>0){ var remain=prof[prof.length-1][key]-p[key]+de; var target=Math.min(cap*0.8, remain+resv*1.5); var add=Math.max(0,target-E); stops.push({km:p.km,i:i,add:add,min:add/mid*60,soc:E}); mins+=add/mid*60; bought+=add; E+=add; }
     E-=de; pts.push({km:p.km,E:E}); });
   return {pts:pts,stops:stops,mins:mins,end:E,bought:bought};
 }
@@ -374,7 +378,26 @@ function compute(){
   var tot={w:PROF[PROF.length-1].Ew, c:PROF[PROF.length-1].Ec};
   var runW=batteryRun(PROF,'Ew'), runC=batteryRun(PROF,'Ec');
   RES={tot:tot,runW:runW,runC:runC};
-  drawProfile(); results(); placeTruck(0);
+  drawProfile(); results(); placeTruck(0); drawStops();
+}
+/* charging stops on the map: solid ring = mild day, dashed ring = cold day, double ring = both */
+function drawStops(){
+  if (!map) return;
+  if (!chgLayer) chgLayer=L.layerGroup().addTo(map); chgLayer.clearLayers();
+  if (!ROUTE || !ROUTE.coords || !RES) return;
+  var cap=+$('bat').value, Tw=+$('tw').value, Tc=+$('tc').value, list=[];
+  RES.runW.stops.forEach(function(st,n){ list.push({st:st,w:n+1,c:0}); });
+  RES.runC.stops.forEach(function(st,n){
+    var same=null; list.forEach(function(q){ if(!same && q.w && !q.c && Math.abs(q.st.km-st.km)<5) same=q; });
+    if (same){ same.c=n+1; same.st2=st; } else list.push({st:st,w:0,c:n+1}); });
+  list.forEach(function(q){
+    var p=PROF[q.st.i]; if(!p || !p.ll) return;
+    var kind=q.w&&q.c?'b':(q.w?'w':'c');
+    var lab=kind==='b'?'Charging stop (mild and cold day)':(kind==='w'?'Charging stop, mild day ('+Tw+' °C)':'Charging stop, cold day ('+Tc+' °C)');
+    function line(st,day){ return day+': at about '+fmt(st.km,0)+' km, battery down to '+fmt(100*st.soc/cap,0)+'%. Add '+fmt(st.add,0)+' kWh, about '+hm(st.min)+'.'; }
+    var html='<b>'+lab+'</b><br>'+(q.w?line(q.st,'Mild day')+'<br>':'')+(q.c?line(q.st2||q.st,'Cold day')+'<br>':'')+'<span style="color:#555">This is where the battery reaches the reserve. Plan to charge at a suitable charger at or before this point.</span>';
+    L.marker(p.ll,{icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="chg '+kind+'" style="width:34px;height:34px" title="'+lab+'">⚡</div>'}),zIndexOffset:900,keyboard:true,title:lab}).bindPopup(html).addTo(chgLayer);
+  });
 }
 function labels(){ var r=$('ret').checked; $('gwbwrap').style.display=r?'':'none'; $('gwhint').style.display=r?'':'none'; $('gwlab').textContent=r?'Gross weight going out':'Gross weight (lorry + load)'; $('gwbv').textContent=$('gwb').value+' t';
   $('gwv').textContent=$('gw').value+' t'; $('batv').textContent=$('bat').value+' kWh'; $('resv').textContent=$('res').value+'%'; $('twv').textContent=$('tw').value+' °C'; $('tcv').textContent=$('tc').value+' °C'; }
@@ -402,7 +425,7 @@ function hm(min){ min=Math.round(min); var h=Math.floor(min/60), m=min%60; retur
 function results(){
   var cap=+$('bat').value, resv=+$('res').value, Tw=+$('tw').value, Tc=+$('tc').value;
   var w=RES.tot.w, c=RES.tot.c, usable=cap*(1-resv/100);
-  function verdict(E,run,lab){ return E<=usable ? '<b>✓ '+lab+':</b> no charging needed. Uses '+fmt(100*E/cap,0)+'% of the battery.' : '<b>✕ '+lab+':</b> needs '+run.stops.length+' charging stop'+(run.stops.length>1?'s':'')+' on the way (about '+hm(run.mins)+' at '+$('mid').value+' kW).'; }
+  function verdict(E,run,lab){ return E<=usable ? '<b>✓ '+lab+':</b> no charging needed. Uses '+fmt(100*E/cap,0)+'% of the battery.' : '<b>✕ '+lab+':</b> needs '+run.stops.length+' charging stop'+(run.stops.length>1?'s':'')+' on the way (about '+hm(run.mins)+' at '+$('mid').value+' kW)'+(ROUTE.coords?', marked ⚡ on the map':'')+'.'; }
   var h='<div class="cards">'+
     '<div><b>'+fmt(ROUTE.km,0)+' km</b><span>route length'+(ROUTE.ret?' (there and back)':'')+'</span></div>'+
     '<div><b>'+hm(ROUTE.hours*60)+'</b><span>driving time</span></div>'+
