@@ -83,7 +83,9 @@ input[type=number]{width:6.5em}
 .chg.c{border:3px dashed #001A79}
 .chg.b{border:6px double #001A79}
 .numicon{background:var(--teal);color:#fff;border-radius:50%;text-align:center;font-weight:700;line-height:24px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
-@media print{ header .sub, .noprint, .try, details, footer{display:none !important} .panel{break-inside:avoid;border:none} #map{aspect-ratio:auto;height:380px} }
+.picbar{margin:8px 0 16px}
+@media print{ header .sub, .noprint, .try, details, footer{display:none !important} .panel{border:none} #map{aspect-ratio:auto;height:380px}
+  #map, .svgwrap, .cards, .verdict, table.t, #results .hint{break-inside:avoid;page-break-inside:avoid} #results h2, #rtitle{break-after:avoid;page-break-after:avoid} }
 </style>
 </head>
 <body>
@@ -102,7 +104,7 @@ input[type=number]{width:6.5em}
 <li>Click the map to place the <b>start</b>, then any stops, then the <b>end</b> (or search for places). Tick <b>return to the start</b> if the lorry comes back.</li>
 <li>Press <b>Get lorry route</b>. The route follows roads a heavy goods vehicle can use, and includes the hills.</li>
 <li>Set the lorry's weight, battery and any body equipment (fridge unit, bin lift and compactor). If the lorry comes back, set its weight for the way back too: it may go out loaded and come back empty, go out empty and come back loaded, or carry a different load each way. Read off the best case (mild day) and worst case (cold day).</li>
-<li>Use the tables for your poster: energy, charging time on each charger, and cost at each tariff. <b>Print / save as PDF</b> gives you a clean copy of the map and results.</li>
+<li>For your poster: press <b>Save as picture</b> under the map, the chart, the results summary and each table. Each button saves a picture you can put straight onto your poster. <b>Print / save as PDF</b> gives you a copy of everything for your own records.</li>
 </ul></div>
 
 <div class="panel noprint">
@@ -137,8 +139,10 @@ input[type=number]{width:6.5em}
     <button class="primary" id="bPlay">Drive it ▶</button>
     <label>Along the route <input type="range" id="trange" min="0" max="1000" value="0"></label><span id="tlab" class="hint"></span>
   </div>
+  <div class="controls noprint picbar"><button data-pic="map">Save as picture</button><span class="hint">the map, for your poster</span></div>
   <div class="svgwrap"><svg id="prof" viewBox="0 0 1100 230"></svg></div>
   <div class="hint">Grey: height above sea level along the route. Line: battery left on a <b>mild day</b> (solid) and a <b>cold day</b> (dashed). Charging stops are marked ⚡, on this chart and on the map: a solid ring for a mild day, a dashed ring for a cold day, a double ring where both days need a stop. On the map, the red stretch around each ⚡ is where the battery is within 5% of that level (solid red: mild day, dashed red: cold day): the place to look for a charger. Tap a ⚡ for details.</div>
+  <div class="controls noprint picbar"><button data-pic="chart">Save as picture</button><span class="hint">the height and battery chart, for your poster</span></div>
 </div>
 
 <div class="panel noprint">
@@ -261,8 +265,8 @@ else {
      straight from a file). For a page opened from a file, CARTO's free tiles of the same OpenStreetMap data work,
      but they need a free CARTO basemap key (Settings at the bottom of the page). */
   var cartoKey=function(){ return ($('ckey').value||'').trim() || DEFAULT_CARTO_KEY; };
-  var OSM={url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}};
-  function CARTO(){ return {url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoKey()),o:{maxZoom:19,subdomains:'abcd',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>'}}; }
+  var OSM={url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:18,crossOrigin:true,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}};
+  function CARTO(){ return {url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoKey()),o:{maxZoom:19,subdomains:'abcd',crossOrigin:true,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>'}}; }
   var tl=null;
   window._tiles=function(){ if(tl) map.removeLayer(tl);
     var fromFile = location.protocol==='file:', src = (fromFile && cartoKey()) ? CARTO() : OSM;
@@ -370,7 +374,7 @@ function batteryRun(prof,key){
     E-=de; pts.push({km:p.km,E:E}); });
   return {pts:pts,stops:stops,mins:mins,end:E,bought:bought};
 }
-var RES=null;
+var RES=null, PIC=null;
 function compute(){
   labels();
   if (!ROUTE){ return; }
@@ -445,19 +449,29 @@ function results(){
     (ROUTE.ret ? '<div><b>'+gwOut()+' t → '+gwBack()+' t</b><span>gross weight out and back</span></div>' : '<div><b>'+gwOut()+' t</b><span>gross weight</span></div>')+
     '<div><b>'+fmt(w,0)+' kWh</b><span>energy on a mild day ('+Tw+' °C)</span></div>'+
     '<div><b>'+fmt(c,0)+' kWh</b><span>energy on a cold day ('+Tc+' °C)</span></div></div>';
-  h+='<p class="verdict">'+verdict(w,RES.runW,'Best case, '+Tw+' °C')+'<br>'+verdict(c,RES.runC,'Worst case, '+Tc+' °C')+'</p>';
+  h+='<p class="verdict">'+verdict(w,RES.runW,'Best case, '+Tw+' °C')+'<br>'+verdict(c,RES.runC,'Worst case, '+Tc+' °C')+'</p>'+picBar('summary');
+  var strip=function(x){ var d=document.createElement('div'); d.innerHTML=x; return d.textContent; };
+  PIC={ cards:[[fmt(ROUTE.km,0)+' km','route length'+(ROUTE.ret?' (there and back)':'')],[hm(ROUTE.hours*60),'driving time'],[fmt(ROUTE.climb,0)+' m','total climbing'],
+      ROUTE.ret?[gwOut()+' t → '+gwBack()+' t','gross weight out and back']:[gwOut()+' t','gross weight'],[fmt(w,0)+' kWh','energy on a mild day ('+Tw+' °C)'],[fmt(c,0)+' kWh','energy on a cold day ('+Tc+' °C)']],
+    verdicts:[strip(verdict(w,RES.runW,'Best case, '+Tw+' °C')),strip(verdict(c,RES.runC,'Worst case, '+Tc+' °C'))],
+    battery:'Usable battery '+cap+' kWh, '+resv+'% kept in reserve'+(+$('equip').value?'; '+$('equip').options[$('equip').selectedIndex].text.toLowerCase():'') };
   // recharge times
   var chargers=[3.7,7.4,22,250,350];
   h+='<h2>Time to put the route\u2019s energy back in</h2><table class="t"><tr><th>Charger</th><th>Mild day</th><th>Cold day</th></tr>';
   chargers.forEach(function(k){ h+='<tr><td>'+k+' kW</td><td>'+hm(w/0.9/k*60)+'</td><td>'+hm(c/0.9/k*60)+'</td></tr>'; });
-  h+='</table><p class="hint">Energy drawn from the charger is about 10% more than goes into the battery. Real fast chargers slow down as the battery fills, so the fast times are the best possible.</p>';
+  h+='</table><p class="hint">Energy drawn from the charger is about 10% more than goes into the battery. Real fast chargers slow down as the battery fills, so the fast times are the best possible.</p>'+picBar('times');
+  PIC.times={title:'Time to put the route\u2019s energy back in',head:['Charger','Mild day ('+Tw+' °C)','Cold day ('+Tc+' °C)'],
+    rows:chargers.map(function(k){ return [k+' kW',hm(w/0.9/k*60),hm(c/0.9/k*60)]; }),note:'Real fast chargers slow down as the battery fills, so the fast times are the best possible.'};
   // costs
   var pN=+$('pN').value, pS=+$('pS').value, pF=+$('pF').value, pD=+$('pD').value;
   var dl=function(){ var kb=ROUTE.ret?(ROUTE.kmBack||0):0; return ((ROUTE.km-kb)*(0.45+0.02*gwOut())+kb*(0.45+0.02*gwBack()))/3.8; };
   h+='<h2>Cost of the route\u2019s electricity at each tariff</h2><table class="t"><tr><th>Tariff</th><th>Mild day</th><th>Cold day</th></tr>';
   [['Night tariff',pN],['Standard tariff',pS],['Fast-charging tariff',pF]].forEach(function(t){ h+='<tr><td>'+t[0]+' (€'+t[1].toFixed(2)+'/kWh)</td><td>€'+fmt(w/0.9*t[1],2)+'</td><td>€'+fmt(c/0.9*t[1],2)+'</td></tr>'; });
   var L=dl(), dcost=L*pD;
-  h+='<tr><td>Diesel lorry, same route (about '+fmt(L,0)+' L at €'+pD.toFixed(2)+')</td><td colspan="2" style="text-align:center">€'+fmt(dcost,2)+' · '+fmt(L*2.68,0)+' kg CO₂ from the exhaust</td></tr></table>';
+  h+='<tr><td>Diesel lorry, same route (about '+fmt(L,0)+' L at €'+pD.toFixed(2)+')</td><td colspan="2" style="text-align:center">€'+fmt(dcost,2)+' · '+fmt(L*2.68,0)+' kg CO₂ from the exhaust</td></tr></table>'+picBar('costs');
+  PIC.costs={title:'Cost of the route\u2019s electricity at each tariff',head:['Tariff','Mild day ('+Tw+' °C)','Cold day ('+Tc+' °C)'],
+    rows:[['Night tariff',pN],['Standard tariff',pS],['Fast-charging tariff',pF]].map(function(t){ return [t[0]+' (€'+t[1].toFixed(2)+'/kWh)','€'+fmt(w/0.9*t[1],2),'€'+fmt(c/0.9*t[1],2)]; })
+      .concat([['Diesel lorry, same route (about '+fmt(L,0)+' L at €'+pD.toFixed(2)+')',{span:'€'+fmt(dcost,2)+' · '+fmt(L*2.68,0)+' kg CO₂ from the exhaust'}]]),note:''};
   // the real trip: leave the depot full (paid at the depot tariff), top up on the way only what is still needed (paid at the on-route tariff)
   var pr={N:pN,S:pS,F:pF}, nm={N:'night',S:'standard',F:'fast-charging'}, pDep=pr[$('tDep').value], pMid=pr[$('tMid').value];
   function split(E){ var dep=Math.min(E,usable), mid=Math.max(0,E-usable); return {dep:dep,mid:mid,cost:dep/0.9*pDep+mid/0.9*pMid}; }
@@ -469,7 +483,13 @@ function results(){
     '<tr><td>Energy from charging stops (€'+pMid.toFixed(2)+'/kWh)</td><td>'+fmt(sw.mid,0)+' kWh · €'+fmt(sw.mid/0.9*pMid,2)+'</td><td>'+fmt(sc.mid,0)+' kWh · €'+fmt(sc.mid/0.9*pMid,2)+'</td></tr>'+
     '<tr><td><b>Electricity for the trip</b></td><td><b>€'+fmt(sw.cost,2)+'</b></td><td><b>€'+fmt(sc.cost,2)+'</b></td></tr>'+
     '<tr><td>Diesel lorry, same route</td><td colspan="2" style="text-align:center">€'+fmt(dcost,2)+'</td></tr>'+
-    '<tr><td>Electric compared with diesel</td><td>'+diff(sw.cost)+'</td><td>'+diff(sc.cost)+'</td></tr></table>';
+    '<tr><td>Electric compared with diesel</td><td>'+diff(sw.cost)+'</td><td>'+diff(sc.cost)+'</td></tr></table>'+picBar('trip');
+  PIC.trip={title:'This trip, charged the way it really would be',head:['','Mild day ('+Tw+' °C)','Cold day ('+Tc+' °C)'],
+    rows:[['Energy from the depot (€'+pDep.toFixed(2)+'/kWh)',fmt(sw.dep,0)+' kWh · €'+fmt(sw.dep/0.9*pDep,2),fmt(sc.dep,0)+' kWh · €'+fmt(sc.dep/0.9*pDep,2)],
+      ['Energy from charging stops (€'+pMid.toFixed(2)+'/kWh)',fmt(sw.mid,0)+' kWh · €'+fmt(sw.mid/0.9*pMid,2),fmt(sc.mid,0)+' kWh · €'+fmt(sc.mid/0.9*pMid,2)],
+      [{b:'Electricity for the trip'},{b:'€'+fmt(sw.cost,2)},{b:'€'+fmt(sc.cost,2)}],['Diesel lorry, same route',{span:'€'+fmt(dcost,2)}],
+      ['Electric compared with diesel',strip(diff(sw.cost)),strip(diff(sc.cost))]],
+    note:'Leaves the depot full, charged on the '+nm[$('tDep').value]+' tariff; anything more is topped up on the way at the '+nm[$('tMid').value]+' tariff.'};
   $('out').innerHTML=h;
   $('rtitle').textContent='Route map: '+(PTS.length?esc(PTS[0].name)+' → '+esc(PTS[PTS.length-1].name)+(ROUTE&&ROUTE.ret?' and back':''):'entered by hand');
 }
@@ -478,6 +498,155 @@ $('bCopy').addEventListener('click',function(){ var t=$('rtitle').textContent+'\
   var done=function(){ $('copymsg').textContent='Copied.'; };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,function(){ fallback(t); }); else fallback(t);
   function fallback(x){ var ta=document.createElement('textarea'); ta.value=x; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); done(); }catch(e){ $('copymsg').textContent='Select the results and copy them by hand.'; } document.body.removeChild(ta); } });
+
+/* ---------- pictures for the poster ----------
+   Each "Save as picture" button draws one part of the results onto a white canvas (dark text, sized for a
+   poster, the same in light and dark mode) and downloads it as a PNG file. */
+function picBar(k){ return '<div class="controls noprint picbar"><button data-pic="'+k+'">Save as picture</button></div>'; }
+var PK={ ink:'#14213d', muted:'#4a5560', line:'#c9d2d8', head:'#001A79', zebra:'#f2f5f7', red:'#c62828', W:1600, pad:44, font:'Arial, Helvetica, sans-serif' };
+function pkCanvas(w,h){ var c=document.createElement('canvas'); c.width=w; c.height=h; var g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h); return {c:c,g:g}; }
+function pkFont(g,px,bold){ g.font=(bold?'bold ':'')+px+'px '+PK.font; }
+function pkWrap(g,text,maxW){ var out=[], cur='';
+  String(text).split(/\s+/).forEach(function(wd){ var t=cur?cur+' '+wd:wd; if(cur && g.measureText(t).width>maxW){ out.push(cur); cur=wd; } else cur=t; });
+  if(cur) out.push(cur); return out.length?out:['']; }
+/* write wrapped text; returns the new y (y is the top of the first line) */
+function pkText(g,text,x,y,maxW,px,o){ o=o||{}; pkFont(g,px,o.bold); g.fillStyle=o.col||PK.ink; g.textAlign=o.align||'left'; g.textBaseline='alphabetic';
+  var lh=Math.round(px*1.3); pkWrap(g,text,maxW).forEach(function(l){ g.fillText(l,x,y+px); y+=lh; }); return y; }
+function pkCrop(s,h){ var o=pkCanvas(s.c.width,Math.ceil(h)); o.g.drawImage(s.c,0,0); return o.c; }
+function pkRoute(){ return $('rtitle').textContent.replace(/^Route map:?\s*/,''); }
+function pkName(k){ var r=pkRoute(), t=/Point at|entered by hand/.test(r) ? 'route' : r.split(',')[0].replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+  if (!/Point at|entered by hand/.test(r) && r.indexOf('→')>=0){ var e=r.split('→')[1].replace(/ and back$/,''); t=r.split('→')[0].split(',')[0].trim()+' to '+e.split(',')[0].trim()+(/and back$/.test(r)?' and back':''); t=t.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50); }
+  return (t||'route')+'_'+k+'.png'; }
+function pkNote(btn,msg,err){ var bar=btn.parentNode, m=bar.querySelector('.pkmsg'); if(!m){ m=document.createElement('span'); m.className='hint pkmsg'; bar.appendChild(m); }
+  m.textContent=msg; m.style.color=err?cv('--bad'):''; }
+function pkSave(c,name,btn){
+  try{ c.toBlob(function(b){ if(!b){ pkNote(btn,'This browser would not save the picture. Take a screenshot instead.',true); return; }
+      var u=URL.createObjectURL(b), a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(u); },5000); pkNote(btn,'Saved: '+name+' (look in your Downloads)'); },'image/png'); }
+  catch(e){ pkNote(btn,'This browser would not save the picture (the map pictures did not allow it). Take a screenshot instead.',true); }
+}
+/* heading used on every picture: the route, then what the picture shows */
+function pkHead(g,title){ var y=PK.pad; y=pkText(g,pkRoute(),PK.pad,y,PK.W-2*PK.pad,30,{col:PK.muted}); y=pkText(g,title,PK.pad,y+4,PK.W-2*PK.pad,44,{bold:true}); return y+18; }
+
+/* a table: T = {title, head:[...], rows:[[cell,...]], note}; a cell is text, {b:text} (bold) or {span:text} (fills the rest of the row) */
+function pkTable(T){
+  var W=PK.W, P=PK.pad, s=pkCanvas(W,3000), g=s.g, y=pkHead(g,T.title), n=T.head.length, fs=34, cp=22;
+  function txt(c){ return c==null?'':(typeof c==='object'?(c.b!=null?c.b:c.span):c); }
+  var cw=[0];
+  for (var j=1;j<n;j++){ pkFont(g,fs,true); var m=g.measureText(T.head[j]).width;
+    T.rows.forEach(function(r){ if(r[j]!=null && !(r[j]&&r[j].span)){ pkFont(g,fs,r[j]&&r[j].b!=null); m=Math.max(m,g.measureText(txt(r[j])).width); } });
+    cw.push(Math.max(230,m+2*cp)); }
+  cw[0]=W-2*P-cw.slice(1).reduce(function(a,b){return a+b;},0);
+  var x=[P]; for (j=1;j<n;j++) x.push(x[j-1]+cw[j-1]);
+  // header row
+  var hh=fs+2*cp; g.fillStyle=PK.head; g.fillRect(P,y,W-2*P,hh); pkFont(g,fs,true); g.fillStyle='#fff'; g.textBaseline='middle';
+  T.head.forEach(function(h,j){ g.textAlign=j?'right':'left'; g.fillText(h,j?x[j]+cw[j]-cp:x[0]+cp,y+hh/2); }); y+=hh;
+  T.rows.forEach(function(r,i){
+    pkFont(g,fs,r[0]&&r[0].b!=null); var lines=pkWrap(g,txt(r[0]),cw[0]-2*cp), lh=Math.round(fs*1.25), rh=Math.max(hh,lines.length*lh+2*cp-(lh-fs));
+    if (i%2){ g.fillStyle=PK.zebra; g.fillRect(P,y,W-2*P,rh); }
+    g.fillStyle=PK.ink; g.textBaseline='middle'; g.textAlign='left';
+    lines.forEach(function(l,k){ g.fillText(l,x[0]+cp,y+(rh-(lines.length-1)*lh)/2+k*lh); });
+    for (var j=1;j<r.length;j++){ var c=r[j]; pkFont(g,fs,c&&c.b!=null); g.fillStyle=PK.ink;
+      if (c&&c.span!=null){ var room=W-P-x[1]-2*cp, f=fs; while(f>20 && g.measureText(c.span).width>room){ f-=2; pkFont(g,f,false); }
+        g.textAlign='center'; g.fillText(c.span,(x[1]+W-P)/2,y+rh/2); break; }
+      g.textAlign='right'; g.fillText(txt(c),x[j]+cw[j]-cp,y+rh/2); }
+    y+=rh; g.strokeStyle=PK.line; g.lineWidth=2; g.beginPath(); g.moveTo(P,y); g.lineTo(W-P,y); g.stroke(); });
+  if (T.note) y=pkText(g,T.note,P,y+14,W-2*P,26,{col:PK.muted});
+  return pkCrop(s,y+P);
+}
+
+/* the summary: six figure cards, the battery set, and the two answers */
+function pkSummary(){
+  var W=PK.W, P=PK.pad, s=pkCanvas(W,3000), g=s.g, y=pkHead(g,'Can this route go electric?'), gap=20, cwid=(W-2*P-2*gap)/3, ch=130;
+  PIC.cards.forEach(function(cd,i){ var cx=P+(i%3)*(cwid+gap), cy=y+Math.floor(i/3)*(ch+gap);
+    g.strokeStyle=PK.line; g.lineWidth=3; g.strokeRect(cx,cy,cwid,ch);
+    pkText(g,cd[0],cx+22,cy+16,cwid-44,46,{bold:true}); pkText(g,cd[1],cx+22,cy+76,cwid-44,28,{col:PK.muted}); });
+  y+=2*ch+gap+22;
+  y=pkText(g,PIC.battery,P,y,W-2*P,30,{col:PK.muted})+16;
+  PIC.verdicts.forEach(function(v){ y=pkText(g,v,P,y,W-2*P,36,{})+12; });
+  return pkCrop(s,y+P);
+}
+
+/* the height and battery chart, redrawn for a white page */
+function pkChart(){
+  var W=PK.W, P=PK.pad, s=pkCanvas(W,1400), g=s.g, y=pkHead(g,'Height and battery along the route'), cap=+$('bat').value, km=ROUTE.km;
+  // key, in its own band above the plot so no line crosses it
+  var Tw=+$('tw').value, Tc=+$('tc').value, kx=P, ky=y+22; g.lineWidth=5; g.strokeStyle=PK.head;
+  function keyLine(dash,label){ g.setLineDash(dash); g.beginPath(); g.moveTo(kx,ky); g.lineTo(kx+70,ky); g.stroke(); g.setLineDash([]);
+    pkFont(g,28,false); g.fillStyle=PK.ink; g.textAlign='left'; g.textBaseline='middle'; g.fillText(label,kx+84,ky); kx+=84+g.measureText(label).width+50; }
+  keyLine([],'battery left, mild day ('+Tw+' °C)'); keyLine([18,12],'battery left, cold day ('+Tc+' °C)');
+  if (!ROUTE.manual){ g.fillStyle='rgba(93,102,112,0.35)'; g.fillRect(kx,ky-14,70,28); pkFont(g,28,false); g.fillStyle=PK.ink; g.fillText('height above sea level',kx+84,ky); }
+  y+=64;
+  var X0=P+90, X1=W-P-10, Y1=y+40, Y0=y+560;
+  function xk(k){ return X0+(X1-X0)*k/km; }
+  var hmax=Math.max(50,Math.max.apply(null,PROF.map(function(p){return p.h;})));
+  function yh(h){ return Y0-(Y0-Y1)*0.45*h/hmax; } function yb(e){ return Y0-(Y0-Y1)*Math.max(0,e)/cap; }
+  g.save(); g.beginPath(); g.rect(X0,Y1,X1-X0,Y0-Y1); g.clip();
+  if (!ROUTE.manual){ g.beginPath(); g.moveTo(xk(0),Y0); PROF.forEach(function(p){ g.lineTo(xk(p.km),yh(p.h)); }); g.lineTo(xk(km),Y0); g.closePath(); g.fillStyle='rgba(93,102,112,0.35)'; g.fill(); }
+  g.restore();
+  g.textBaseline='middle';
+  [0,50,100].forEach(function(pc){ var yy=yb(cap*pc/100); g.strokeStyle=PK.line; g.lineWidth=2; g.setLineDash([]); g.beginPath(); g.moveTo(X0,yy); g.lineTo(X1,yy); g.stroke();
+    pkFont(g,26,false); g.fillStyle=PK.muted; g.textAlign='right'; g.fillText(pc+'%',X0-12,yy); });
+  var rv=yb(cap*(+$('res').value)/100); g.strokeStyle=PK.red; g.lineWidth=3; g.setLineDash([10,10]); g.beginPath(); g.moveTo(X0,rv); g.lineTo(X1,rv); g.stroke(); g.setLineDash([]);
+  [['runW',[]],['runC',[18,12]]].forEach(function(q){ var r=RES[q[0]]; g.strokeStyle=PK.head; g.lineWidth=5; g.setLineDash(q[1]); g.beginPath(); g.moveTo(xk(0),yb(cap));
+    r.pts.forEach(function(pt){ g.lineTo(xk(pt.km),yb(pt.E)); }); g.stroke(); g.setLineDash([]); });
+  // reserve label on a white patch, above everything, so no line covers it
+  pkFont(g,26,true); var rl='reserve', rw=g.measureText(rl).width; g.fillStyle='#fff'; g.fillRect(X0+8,rv-36,rw+16,30); g.fillStyle=PK.red; g.textAlign='left'; g.fillText(rl,X0+16,rv-21);
+  // charging stops along the top edge, above the plot
+  [RES.runW,RES.runC].forEach(function(r){ r.stops.forEach(function(st){ pkFont(g,34,false); g.textAlign='center'; g.fillStyle=PK.ink; g.fillText('⚡',xk(st.km),Y1-22); }); });
+  // distance ticks
+  var tk=Math.max(10,Math.round(km/8/10)*10); pkFont(g,26,false); g.fillStyle=PK.muted; g.textAlign='center';
+  for (var k=0;k<=km;k+=tk) g.fillText(fmt(k)+' km',xk(k),Y0+30);
+  var yEnd=Y0+60;
+  if (turnKm!==null){ var xt=xk(turnKm); g.strokeStyle=PK.ink; g.lineWidth=2; g.setLineDash([4,8]); g.beginPath(); g.moveTo(xt,Y1); g.lineTo(xt,Y0); g.stroke(); g.setLineDash([]);
+    pkFont(g,26,false); g.fillStyle=PK.ink; g.textAlign='center'; g.fillText('↑ turns back: '+gwOut()+' t out, '+gwBack()+' t back',xt,Y0+66); yEnd=Y0+96; }
+  var note='Charging stops are marked ⚡. Dashed red line: the reserve the battery should not go below.';
+  if (!ROUTE.manual) note+=' Highest point '+fmt(hmax)+' m.';
+  yEnd=pkText(g,note,P,yEnd+6,W-2*P,26,{col:PK.muted});
+  return pkCrop(s,yEnd+P);
+}
+
+/* the map: the map pictures (tiles) as they are on screen, with the route, points and charging stops drawn on top */
+function pkMap(){
+  var box=$('map'), R=box.getBoundingClientRect(), sc=PK.W/R.width, w=Math.round(R.width*sc), h=Math.round(R.height*sc);
+  var W=Math.max(PK.W,w), s=pkCanvas(W,h+1200), g=s.g, P=PK.pad, y=pkHead(g,'Route map'), mx=Math.round((W-w)/2), my=y;
+  g.save(); g.beginPath(); g.rect(mx,my,w,h); g.clip();
+  Array.prototype.forEach.call(box.querySelectorAll('.leaflet-tile-pane img.leaflet-tile-loaded'),function(im){ var r=im.getBoundingClientRect();
+    g.drawImage(im,mx+(r.left-R.left)*sc,my+(r.top-R.top)*sc,r.width*sc,r.height*sc); });
+  function pt(ll){ var p=map.latLngToContainerPoint(ll); return [mx+p.x*sc,my+p.y*sc]; }
+  function poly(layer){ var o=layer.options, lls=layer.getLatLngs(); if(!lls.length) return;
+    g.strokeStyle=o.color; g.globalAlpha=o.opacity==null?1:o.opacity; g.lineWidth=o.weight*sc; g.lineCap=o.lineCap||'round'; g.lineJoin='round';
+    g.setLineDash(o.dashArray?String(o.dashArray).split(/[ ,]+/).map(function(v){ return +v*sc; }):[]);
+    g.beginPath(); lls.forEach(function(ll,i){ var q=pt(ll); i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]); }); g.stroke(); g.globalAlpha=1; g.setLineDash([]); }
+  if (line) poly(line);
+  var chg=[]; if (chgLayer) chgLayer.eachLayer(function(l){ if (l instanceof L.Polyline) poly(l); else if (l.getLatLng) chg.push(l); });
+  g.textAlign='center'; g.textBaseline='middle';
+  chg.forEach(function(m){ var q=pt(m.getLatLng()), html=(m.options.icon&&m.options.icon.options.html)||'', kind=/chg b/.test(html)?'b':(/chg c/.test(html)?'c':'w'), r=17*sc;
+    g.fillStyle='#fff'; g.beginPath(); g.arc(q[0],q[1],r,0,7); g.fill(); g.strokeStyle='#001A79';
+    if (kind==='b'){ g.lineWidth=2*sc; g.beginPath(); g.arc(q[0],q[1],r-1*sc,0,7); g.stroke(); g.beginPath(); g.arc(q[0],q[1],r-5*sc,0,7); g.stroke(); }
+    else { g.lineWidth=3*sc; g.setLineDash(kind==='c'?[5*sc,4*sc]:[]); g.beginPath(); g.arc(q[0],q[1],r-1.5*sc,0,7); g.stroke(); g.setLineDash([]); }
+    pkFont(g,17*sc,true); g.fillStyle=PK.ink; g.fillText('⚡',q[0],q[1]+1*sc); });
+  PTS.forEach(function(p,i){ var q=pt([p.lat,p.lng]), r=14*sc; g.fillStyle='#005B5E'; g.beginPath(); g.arc(q[0],q[1],r,0,7); g.fill();
+    g.strokeStyle='#fff'; g.lineWidth=2*sc; g.stroke(); pkFont(g,14*sc,true); g.fillStyle='#fff'; g.fillText(String(i+1),q[0],q[1]+1*sc); });
+  g.restore(); g.strokeStyle=PK.line; g.lineWidth=3; g.strokeRect(mx,my,w,h);
+  var cartoUsed=location.protocol==='file:' && !!(($('ckey').value||'').trim()||DEFAULT_CARTO_KEY);
+  pkFont(g,24,false); var at='© OpenStreetMap contributors'+(cartoUsed?' © CARTO':''), aw=g.measureText(at).width;
+  g.fillStyle='rgba(255,255,255,0.85)'; g.fillRect(mx+w-aw-24,my+h-40,aw+24,40); g.fillStyle=PK.ink; g.textAlign='right'; g.textBaseline='middle'; g.fillText(at,mx+w-12,my+h-20);
+  var key='Dark blue line: the route.'+(PTS.length?' Numbered circles: the start (1), any stops, then the end, in the order driven.':'');
+  if (chg.length) key+=' ⚡ charging stop: a solid ring for a mild day, a dashed ring for a cold day, a double ring for both. Red stretch: where to look for a charger (solid: mild day, dashed: cold day).';
+  y=pkText(g,key,P,my+h+16,W-2*P,26,{col:PK.muted});
+  return pkCrop(s,y+P);
+}
+
+document.addEventListener('click',function(e){
+  var b=e.target.closest ? e.target.closest('button[data-pic]') : null; if(!b) return;
+  var k=b.getAttribute('data-pic');
+  if (k==='map'){ if(!map || !ROUTE || !ROUTE.coords){ pkNote(b,'Plan a route on the map first.',true); return; } pkSave(pkMap(),pkName('map'),b); return; }
+  if (!RES || !PIC){ pkNote(b,'Plan a route first.',true); return; }
+  if (k==='chart') pkSave(pkChart(),pkName('chart'),b);
+  else if (k==='summary') pkSave(pkSummary(),pkName('summary'),b);
+  else pkSave(pkTable(PIC[k]),pkName({times:'charging-times',costs:'electricity-costs',trip:'this-trip'}[k]),b);
+});
 
 /* ---------- drive animation ---------- */
 var U=0, playing=false, lastTs=0;
