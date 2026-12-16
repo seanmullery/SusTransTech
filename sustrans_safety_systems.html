@@ -407,8 +407,8 @@ button.swoff {
     absReactionS: 1.0,      // driver sees the car and presses the brake
     absBrakeFull: 5.0,      // hardest the brakes can stop a full lorry, m/s²
     absBrakeEmpty: 6.0,     // ... an empty one
-    absCarAt: 0.85,         // the stopped car is at 85% of the ABS lorry's braking distance:
-                            // too close to stop, so it must steer round
+    absCarDefaultM: 45,     // the driver sees the stopped car this far ahead (slider: 20 to 100 m)
+    lorryFrontM: 3.9,       // front bumper ahead of the fifth wheel (the point the model moves)
 
     /* ---- Emergency braking tab ---- */
     aebBrakeFull: 4.5,      // m/s²
@@ -1255,6 +1255,28 @@ button.swoff {
     (def.options || []).forEach(function (o) {
       var l = document.createElement("label");
       l.innerHTML = o.label + " ";
+      if (o.range) {
+        // a slider instead of a menu: {min, max, step, unit}
+        var r = document.createElement("input"),
+          vb = document.createElement("b");
+        r.type = "range";
+        r.id = def.id + "-" + o.k;
+        r.min = o.range.min;
+        r.max = o.range.max;
+        r.step = o.range.step;
+        r.value = o.def;
+        st.opt[o.k] = r.value;
+        vb.textContent = " " + r.value + o.range.unit;
+        r.addEventListener("input", function () {
+          st.opt[o.k] = r.value;
+          vb.textContent = " " + r.value + o.range.unit;
+          rerun(true);
+        });
+        l.appendChild(r);
+        l.appendChild(vb);
+        ob.appendChild(l);
+        return;
+      }
       var s = document.createElement("select");
       o.choices.forEach(function (c) {
         var op = document.createElement("option");
@@ -1434,6 +1456,12 @@ button.swoff {
           ["empty", "Empty"],
         ],
       },
+      {
+        k: "dist",
+        label: "Driver sees the stopped car",
+        range: { min: 20, max: 100, step: 5, unit: " m ahead" },
+        def: String(CONFIG.absCarDefaultM),
+      },
     ],
     locks: [
       {
@@ -1443,6 +1471,8 @@ button.swoff {
     ],
     tryThis: [
       "Press <b>Play</b>. Both lorries brake equally hard. Why can only one of them get round the stopped car?",
+      "Change the speed to <b>50 km/h</b>. Why do both lorries now stop in time? Then try <b>80 km/h</b>.",
+      "Move the stopped car closer, or further away. How far ahead does the driver need to see it to stop in time at 70 km/h?",
       "Make the road <b>icy</b>. Does ABS help the lorry stop shorter? What does it give the driver instead?",
       "Make the lorry <b>empty</b>. Watch the lower lorry’s trailer. What happens when the tractor’s wheels lock?",
     ],
@@ -1456,10 +1486,12 @@ button.swoff {
       var aABS = Math.min(0.9 * mu * G9, amax),
         aLock = Math.min(0.75 * mu * G9, amax),
         aLat = Math.min(0.45 * mu * G9, 2.2);
-      var D = v0 * react + (CONFIG.absCarAt * v0 * v0) / (2 * aABS); // where the stopped car is
+      var D = CONFIG.lorryFrontM + +st.opt.dist; // where the stopped car is: a set distance ahead of the bumper, whatever the speed
       // x, y: the fifth wheel (hitch) on the road; psi: tractor heading; phi: trailer heading (it is dragged by the hitch)
       // after a crash the lorry and car share momentum (40 t or 15 t lorry against a 1.5 t car) and are pushed along
       // until the lorry's brakes and the car's (locked) tyres stop them both
+      // the ABS driver steers round only if the lorry can't stop in time (1 m to spare)
+      var needSteer = v0 * react + (v0 * v0) / (2 * aABS) > +st.opt.dist - 1;
       var mL = st.opt.load === "full" ? 40000 : 15000,
         mC = 1500,
         aCar = 0.75 * mu * G9;
@@ -1482,7 +1514,7 @@ button.swoff {
           cyaw = 0;
         while (t < 20) {
           var braking = t >= react,
-            steer = t >= react + 0.2;
+            steer = needSteer && t >= react + 0.2;
           var a = braking ? (abs ? aABS : aLock) : 0;
           var nv = Math.max(0, v - a * dt);
           if (hit) {
