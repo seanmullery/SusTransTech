@@ -322,7 +322,7 @@ Set the job, press <b>Play</b> and watch the working day: when each lorry has to
 <li>Now 600 km. When does the battery lorry need to charge, and how long does it lose? Then tick <b>charger at the 45-minute break</b>. The law makes the driver stop anyway: what changes?</li>
 <li>Change the electricity grid from today's mix to a cleaner 2030 mix. Which lorry's CO₂ changes, and which don't?</li>
 <li>Switch the hydrogen from "made from natural gas" to "made with renewable electricity". What happens to the CO₂, and what happens to the cost? Is a hydrogen lorry automatically clean, and is clean hydrogen affordable?</li>
-<li>Choose the biggest battery. How much load can no longer be carried? For which jobs would that matter most?</li>
+<li>Choose the biggest battery. How heavy is it, and how much load is lost even with the EU's 2 t allowance? For which jobs would that matter most?</li>
 </ul></div>
 
 <div class="panel">
@@ -373,12 +373,13 @@ Set the job, press <b>Play</b> and watch the working day: when each lorry has to
 <div class="panel explain">
   <h2>What's going on?</h2>
   <p><b>Efficiency:</b> a diesel engine turns only about 38% of the fuel's energy into movement; the rest is heat. An electric motor fed from a battery uses nearly 90%. A fuel cell sits in between, so a hydrogen lorry needs about twice the energy of a battery lorry for the same trip.</p>
-  <p><b>Energy on board:</b> diesel packs a huge amount of energy into a light tank and refills in minutes. Batteries are heavy and take longer to fill, so range, charging time and lost load space are the trade-offs.</p>
+  <p><b>Energy on board:</b> diesel packs a huge amount of energy into a light tank and refills in minutes. Batteries are heavy and take longer to fill, so range, charging time and, with a big battery, load space are the trade-offs.</p>
+  <p><b>Weight allowance:</b> EU rules let a lorry go over the 40 t limit by the weight of its cleaner powertrain: up to 1 t for a lorry that runs partly on an alternative fuel, such as the hybrid, and up to 2 t for a zero-emission lorry (battery or hydrogen). Only weight above that costs load.</p>
   <p><b>Clean at the tailpipe isn't the whole story:</b> a battery lorry is only as clean as the electricity that charges it, and a hydrogen lorry only as clean as the way the hydrogen was made.</p>
 </div>
 
 <details><summary>Behind the numbers</summary>
-<p class="hint">Illustrative figures for comparison. Energy needed at the wheels: about 0.45 kWh/km plus 0.02 kWh/km per tonne of gross weight (1.15 kWh/km at 35 t). Lorry 15 t empty, 40 t maximum.
+<p class="hint">Illustrative figures for comparison. Energy needed at the wheels: about 0.45 kWh/km plus 0.02 kWh/km per tonne of gross weight (1.15 kWh/km at 35 t). Lorry 15 t empty, 40 t maximum, plus the EU allowance for the extra powertrain weight (up to 1 t for an alternatively fuelled lorry, 2 t for a zero-emission lorry).
 Diesel: 600 L tank, 10 kWh/L, 38% efficient, 12 min to fill; 3.2 kg CO₂ per litre including producing the fuel.
 Diesel hybrid: as diesel, recovers about 8% of the energy when slowing; 0.4 t heavier.
 HVO (renewable diesel made from waste oils and fats): 600 L, 9.4 kWh/L, 38% efficient; about 0.5 kg CO₂ per litre over its life, depending heavily on what it's made from.
@@ -446,16 +447,22 @@ Each lorry stops for energy when it's down to 10%.</p>
     /* ---- Each powertrain ----
        tankKwh   energy in a full tank (kWh)        eff     tank-to-wheel efficiency
        regen     share of energy won back braking   fillH   time to refuel
-       extraT    load lost to the extra weight      perUnit kWh in one litre or kg
+       extraT    extra weight of the powertrain (t)      perUnit kWh in one litre or kg
        kgCo2PerUnit  well-to-wheel CO2 per litre (diesel, HVO) */
     diesel: { tankKwh: 6000, eff: 0.38, regen: 0, fillH: 12 / 60, extraT: 0, perUnit: 10, kgCo2PerUnit: 3.2 },
     hybrid: { tankKwh: 6000, eff: 0.38, regen: 0.08, fillH: 12 / 60, extraT: 0.4, perUnit: 10, kgCo2PerUnit: 3.2 },
     hvo: { tankKwh: 5640, eff: 0.38, regen: 0, fillH: 12 / 60, extraT: 0, perUnit: 9.4, kgCo2PerUnit: 0.5 },
-    // battery: tank = battery size; extraT = batteryKwh x 0.006 - 1.2 (a 540 kWh battery costs 2 t of load)
+    // battery: tank = battery size; extraT = batteryKwh x 0.006 - 1.2 (a 540 kWh battery adds about 2 t)
     bev: { eff: 0.88, regen: 0.1, tPerKwh: 0.006, extraOffsetT: 1.2 },
     // hydrogen: 70 kg on board; CO2 per kg H2 comes from the hydrogen control
     fcev: { kg: 70, eff: 0.48, regen: 0.1, fillH: 20 / 60, extraT: 0.8, perUnit: 33.3 },
     greyH2Above: 5,           // kg CO2 per kg H2 above this counts as "from natural gas" (grey price)
+
+    /* ---- EU weight allowance ----
+       A lorry may go over the 40 t limit by the extra weight of a cleaner powertrain, up to:
+       1 t for an alternatively fuelled lorry (e.g. the diesel hybrid) and 2 t for a
+       zero-emission lorry (battery or hydrogen fuel cell). Only weight above that costs load. */
+    allowanceT: { diesel: 0, hybrid: 1, hvo: 0, bev: 2, fcev: 2 },
 
     /* ---- Lanes picture (SVG units) ---- */
     lanes: { left: 170, right: 980, laneH: 80 }
@@ -637,6 +644,8 @@ Each lorry stops for energy when it's down to 10%.</p>
         co2: I.h2 / f.perUnit,
       };
     }
+    s.allowT = CONFIG.allowanceT[p.k]; // EU weight allowance for this powertrain
+    s.lostT = Math.round(Math.max(0, s.extraT - s.allowT) * 10) / 10; // load lost after the allowance, to 0.1 t
     s.perKm = (ew * (1 - s.regen)) / s.eff; // kWh from the tank per km
     s.range = (s.cap * (1 - CONFIG.stopBelow)) / s.perKm; // km before the 10% reserve
     return s;
@@ -1103,17 +1112,23 @@ Each lorry stops for energy when it's down to 10%.</p>
         return r.co2;
       },
     );
+    h += row("Extra weight of the powertrain", function (r) {
+      return r.s.extraT <= 0.05 ? "none" : fmt(r.s.extraT, 1) + " t";
+    });
+    h += row("EU weight allowance", function (r) {
+      return r.s.allowT ? "up to " + r.s.allowT + " t" : "none";
+    });
     h += row(
       "Load lost to the powertrain",
       function (r) {
-        return r.s.extraT <= 0.05 ? "none" : fmt(r.s.extraT, 1) + " t";
+        return r.s.lostT <= 0.05 ? "none" : fmt(r.s.lostT, 1) + " t";
       },
       function (r) {
-        return Math.max(0, r.s.extraT);
+        return r.s.lostT;
       },
     );
-    h += row("Maximum load (40 t limit)", function (r) {
-      return fmt(CONFIG.maxLoadT - Math.max(0, r.s.extraT), 1) + " t";
+    h += row("Maximum load (40 t + allowance)", function (r) {
+      return fmt(CONFIG.maxLoadT - r.s.lostT, 1) + " t";
     });
     $("res").innerHTML = h;
   }
